@@ -1,0 +1,464 @@
+
+<style>
+  #sim{font-family:var(--font-sans);padding:.75rem 0}
+  canvas{display:block;width:100%}
+  #c{border-radius:var(--border-radius-lg);border:.5px solid var(--color-border-tertiary)}
+  .controls{display:flex;align-items:center;gap:7px;margin:10px 0 8px;flex-wrap:wrap}
+  .btn{background:transparent;border:.5px solid var(--color-border-secondary);border-radius:var(--border-radius-md);padding:5px 13px;font-size:13px;font-weight:500;color:var(--color-text-primary);cursor:pointer;transition:background .15s}
+  .btn:hover{background:var(--color-background-secondary)}
+  .btn.active{background:var(--color-background-info);color:var(--color-text-info);border-color:var(--color-border-info)}
+  .btn.play-on{background:var(--color-text-info);color:#fff;border-color:var(--color-text-info)}
+  .stage-bar{display:flex;gap:0;margin:0 0 10px;border-radius:var(--border-radius-md);overflow:hidden;border:.5px solid var(--color-border-tertiary)}
+  .stage-pip{flex:1;padding:5px 4px;font-size:11px;font-weight:500;text-align:center;color:var(--color-text-tertiary);background:var(--color-background-secondary);border-right:.5px solid var(--color-border-tertiary);transition:background .3s,color .3s;cursor:default;line-height:1.2}
+  .stage-pip:last-child{border-right:none}
+  .stage-pip.reached{background:var(--color-background-info);color:var(--color-text-info)}
+  .stage-pip.current{background:var(--color-text-info);color:#fff}
+  .instrument-panel{margin-top:0;background:var(--color-background-secondary);border-radius:var(--border-radius-lg);border:.5px solid var(--color-border-tertiary);padding:12px 14px}
+  .panel-title{display:flex;align-items:center;gap:8px;margin-bottom:12px}
+  .station-dot{width:9px;height:9px;border-radius:50%;background:#E24B4A;flex-shrink:0}
+  .station-name{font-size:13px;font-weight:500;color:var(--color-text-primary)}
+  .phase-tag{font-size:12px;font-weight:500;margin-left:auto;padding:3px 10px;border-radius:20px;background:var(--color-background-info);color:var(--color-text-info);transition:background .3s,color .3s}
+  .phase-tag.storm{background:#FEF2F2;color:#7f1d1d}
+  .gauges-row{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-bottom:10px}
+  .gauge-wrap{display:flex;flex-direction:column;align-items:center;background:var(--color-background-primary);border-radius:var(--border-radius-md);border:.5px solid var(--color-border-tertiary);padding:10px 6px 8px}
+  .gauge-name{font-size:11px;font-weight:500;color:var(--color-text-secondary);text-align:center;margin-bottom:6px;letter-spacing:.02em}
+  .gauge-value{font-size:14px;font-weight:500;color:var(--color-text-primary);margin-top:4px;text-align:center}
+  .gauge-unit{font-size:11px;color:var(--color-text-secondary)}
+  .sky-card{display:flex;flex-direction:column;align-items:center;justify-content:center;background:var(--color-background-primary);border-radius:var(--border-radius-md);border:.5px solid var(--color-border-tertiary);padding:10px 6px 8px;min-height:116px}
+  .sky-label-top{font-size:11px;font-weight:500;color:var(--color-text-secondary);text-align:center;margin-bottom:8px;letter-spacing:.02em}
+  .sky-text{font-size:12px;font-weight:500;color:var(--color-text-primary);text-align:center;margin-top:5px;line-height:1.3}
+  .precip-row{margin-bottom:10px}
+  .precip-head{display:flex;justify-content:space-between;font-size:11px;color:var(--color-text-secondary);margin-bottom:4px}
+  .precip-head span:last-child{font-weight:500;color:var(--color-text-primary)}
+  .precip-track{height:20px;background:var(--color-background-primary);border-radius:6px;border:.5px solid var(--color-border-tertiary);overflow:hidden;position:relative}
+  .precip-fill{height:100%;border-radius:6px;transition:width .5s,background .5s}
+  .precip-inner{position:absolute;inset:0;display:flex;align-items:center;padding:0 8px;font-size:11px;font-weight:500}
+  .chart-row{margin-top:2px}
+  .chart-legend{font-size:11px;color:var(--color-text-secondary);margin-bottom:3px;display:flex;gap:12px;flex-wrap:wrap}
+  .leg{display:flex;align-items:center;gap:4px}
+  canvas.mini{display:block;width:100%;height:54px;border-radius:4px;background:var(--color-background-primary);border:.5px solid var(--color-border-tertiary)}
+  .eb{margin-top:9px;padding:9px 12px;border-radius:var(--border-radius-md);font-size:13px;color:var(--color-text-secondary);border-left:3px solid var(--color-border-tertiary);background:var(--color-background-primary);line-height:1.5;transition:border-color .3s,color .3s,background .3s}
+  .eb.alert{border-left-color:#378ADD;color:#0C447C;background:#EEF6FC}
+  .eb.storm{border-left-color:#E24B4A;color:#7f1d1d;background:#FEF2F2}
+  .eb.occlude{border-left-color:#7F77DD;color:#26215C;background:#F0EFFE}
+  .pause-notice{margin-top:8px;padding:7px 12px;border-radius:var(--border-radius-md);font-size:12px;font-weight:500;background:#FFF8E7;color:#854F0B;border:.5px solid #FAC775;display:none;text-align:center}
+  .pause-notice.show{display:block}
+</style>
+
+<div id="sim">
+<canvas id="c" height="250"></canvas>
+<div class="controls">
+  <button class="btn" id="btnPlay" onclick="togglePlay()">&#9654; Play</button>
+  <button class="btn" onclick="skipStage()">Next stage &#9654;&#9654;</button>
+  <button class="btn" onclick="reset()">&#8635; Reset</button>
+  <span style="font-size:12px;color:var(--color-text-secondary)">Speed:</span>
+  <button class="btn active" id="spd1" onclick="setSpeed(1)">Slow</button>
+  <button class="btn" id="spd2" onclick="setSpeed(2)">Normal</button>
+  <span style="font-size:12px;color:var(--color-text-secondary);margin-left:4px">Scene:</span>
+  <button class="btn active" id="b1" onclick="setScene('cold')">Cold front</button>
+  <button class="btn" id="b2" onclick="setScene('warm')">Warm front</button>
+  <button class="btn" id="b3" onclick="setScene('stationary')">Stationary</button>
+</div>
+
+<div class="stage-bar" id="stagebar">
+  <div class="stage-pip" id="sp0">Before<br>front</div>
+  <div class="stage-pip" id="sp1">Front<br>approaching</div>
+  <div class="stage-pip" id="sp2">Front<br>arriving</div>
+  <div class="stage-pip" id="sp3">Front at<br>station</div>
+  <div class="stage-pip" id="sp4">Front<br>passing</div>
+  <div class="stage-pip" id="sp5">After<br>front</div>
+</div>
+
+<div class="pause-notice" id="pauseNotice"></div>
+
+<div class="instrument-panel">
+  <div class="panel-title">
+    <div class="station-dot"></div>
+    <span class="station-name">Millbrook Weather Station</span>
+    <span class="phase-tag" id="pphase">Before front</span>
+  </div>
+  <div class="gauges-row">
+    <div class="gauge-wrap">
+      <div class="gauge-name">Thermometer</div>
+      <canvas id="gTemp" width="80" height="80"></canvas>
+      <div class="gauge-value" id="vTemp">72<span class="gauge-unit">°F</span></div>
+    </div>
+    <div class="gauge-wrap">
+      <div class="gauge-name">Barometer</div>
+      <canvas id="gPres" width="80" height="80"></canvas>
+      <div class="gauge-value" id="vPres">1015<span class="gauge-unit"> mb</span></div>
+    </div>
+    <div class="gauge-wrap">
+      <div class="gauge-name">Anemometer</div>
+      <canvas id="gWind" width="80" height="80"></canvas>
+      <div class="gauge-value" id="vWind">8<span class="gauge-unit"> mph</span></div>
+    </div>
+    <div class="gauge-wrap">
+      <div class="gauge-name">Wind vane</div>
+      <canvas id="gDir" width="80" height="80"></canvas>
+      <div class="gauge-value" id="vDir" style="font-size:13px">South</div>
+    </div>
+    <div class="sky-card">
+      <div class="sky-label-top">Sky observer</div>
+      <div style="width:52px;height:52px;display:flex;align-items:center;justify-content:center"><canvas id="gSky" width="52" height="52"></canvas></div>
+      <div class="sky-text" id="vSky">Clear</div>
+    </div>
+  </div>
+  <div class="precip-row">
+    <div class="precip-head"><span>Rain gauge — precipitation intensity</span><span id="precipLabel">None</span></div>
+    <div class="precip-track">
+      <div class="precip-fill" id="precipFill" style="width:0%"></div>
+      <div class="precip-inner" id="precipInner" style="color:var(--color-text-secondary)">No precipitation</div>
+    </div>
+  </div>
+  <div class="chart-row">
+    <div class="chart-legend">
+      <div class="leg"><svg width="20" height="2" style="overflow:visible"><line x1="0" y1="1" x2="20" y2="1" stroke="#D85A30" stroke-width="2"/></svg><span>Temperature</span></div>
+      <div class="leg"><svg width="20" height="2" style="overflow:visible"><line x1="0" y1="1" x2="20" y2="1" stroke="#378ADD" stroke-width="1.5" stroke-dasharray="3 2"/></svg><span>Pressure</span></div>
+      <div class="leg"><div style="width:14px;height:10px;background:rgba(133,183,235,0.35);border-radius:2px"></div><span>Precipitation</span></div>
+    </div>
+    <canvas id="mini" class="mini"></canvas>
+  </div>
+  <div class="eb" id="eb">Press Play. The simulation will pause automatically at each stage so you can record data.</div>
+</div>
+</div>
+
+<script>
+const C=document.getElementById('c'),ctx=C.getContext('2d');
+const MC=document.getElementById('mini'),mctx=MC.getContext('2d');
+const DPR=window.devicePixelRatio||1;
+const SFRAC=0.52;
+let scene='cold',t=0,playing=false,raf,speedMult=1;
+let tHist=[],pHist=[],prHist=[],rainDrops=[];
+let lastPausedStage=-1;
+
+// Gauge setup
+const gaugeCanvases={temp:document.getElementById('gTemp'),pres:document.getElementById('gPres'),wind:document.getElementById('gWind'),dir:document.getElementById('gDir')};
+const gaugeCtx={};
+for(const k in gaugeCanvases){const gc=gaugeCanvases[k];gc.width=80*DPR;gc.height=80*DPR;gc.style.width='80px';gc.style.height='80px';gaugeCtx[k]=gc.getContext('2d');gaugeCtx[k].scale(DPR,DPR);}
+const skyC=document.getElementById('gSky');skyC.width=52*DPR;skyC.height=52*DPR;skyC.style.width='52px';skyC.style.height='52px';
+const skyCtx=skyC.getContext('2d');skyCtx.scale(DPR,DPR);
+
+function resize(){
+  const w=C.parentElement.clientWidth;
+  C.width=w*DPR;C.height=250*DPR;C.style.height='250px';ctx.scale(DPR,DPR);
+  MC.width=MC.parentElement.clientWidth*DPR;MC.height=54*DPR;MC.style.height='54px';mctx.scale(DPR,DPR);
+  draw();drawMini();drawAllGauges();
+}
+
+// ── PAUSE STAGES ──────────────────────────────────────────────────────────────
+// Each stage has a t-value at which we auto-pause, a label, and stage index
+const STAGE_DEFS = [
+  { idx:0, label:'Before front' },
+  { idx:1, label:'Front approaching' },
+  { idx:2, label:'Front arriving' },
+  { idx:3, label:'Front at station' },
+  { idx:4, label:'Front passing' },
+  { idx:5, label:'After front' },
+];
+
+const SCENES={
+  cold:{
+    leftLabel:'Cold air (cP)',leftTemp:40,leftColor:'#0C447C',rightLabel:'Warm air (mT)',rightTemp:72,rightColor:'#712B13',
+    leftFill:'#B5D4F4',rightFill:'#F5C4B3',isWarm:false,isStat:false,
+    pts:[
+      {at:0,  stageIdx:0, temp:72,pres:1015,wspd:8, wdir:180,sky:'Clear',        precip:0, pl:'None',       phase:'Before front',    msg:'Warm mT air over Millbrook. Clear skies, mild and humid. Record your starting data.',cls:''},
+      {at:30, stageIdx:1, temp:69,pres:1009,wspd:13,wdir:225,sky:'Partly cloudy',precip:0, pl:'None',       phase:'Front approaching',msg:'Pressure dropping — cold front getting closer. Clouds building to the west. Wind picking up.',cls:'alert'},
+      {at:60, stageIdx:2, temp:61,pres:1000,wspd:22,wdir:270,sky:'Overcast',     precip:15,pl:'Light rain', phase:'Front arriving',  msg:'Cold air wedging under warm air. Pressure falling fast. Light rain beginning at Millbrook.',cls:'alert'},
+      {at:85, stageIdx:3, temp:51,pres:993, wspd:29,wdir:315,sky:'Heavy rain',   precip:85,pl:'Heavy rain', phase:'Front at station',msg:'Front directly over Millbrook! Warm air forced rapidly upward — heavy rain, thunder, lowest pressure.',cls:'storm'},
+      {at:110,stageIdx:4, temp:44,pres:1003,wspd:18,wdir:360,sky:'Showers',      precip:30,pl:'Showers',    phase:'Front passing',   msg:'Cold air arriving. Temperature drops sharply. Rain tapering as the front moves east.',cls:'alert'},
+      {at:145,stageIdx:5, temp:41,pres:1014,wspd:9, wdir:360,sky:'Clearing',     precip:0, pl:'None',       phase:'After front',     msg:'Cold cP air settled in. Pressure rising, skies clearing. Cold and crisp.',cls:''},
+      {at:180,stageIdx:5, temp:40,pres:1017,wspd:7, wdir:360,sky:'Clear',        precip:0, pl:'None',       phase:'After front',     msg:'Cold air mass fully in place. Cold and clear — classic post-cold-front conditions.',cls:''},
+    ]
+  },
+  warm:{
+    leftLabel:'Warm air (mT)',leftTemp:70,leftColor:'#712B13',rightLabel:'Cold air (cP)',rightTemp:44,rightColor:'#0C447C',
+    leftFill:'#FAEEDA',rightFill:'#B5D4F4',isWarm:true,isStat:false,
+    pts:[
+      {at:0,  stageIdx:0, temp:44,pres:1018,wspd:5, wdir:45, sky:'Clear',        precip:0, pl:'None',         phase:'Before front',    msg:'Cold cP air over Millbrook. Cool and dry. Record your starting data.',cls:''},
+      {at:35, stageIdx:1, temp:47,pres:1013,wspd:7, wdir:45, sky:'High clouds',  precip:0, pl:'None',         phase:'Front approaching',msg:'Thin high clouds spreading overhead. Pressure slowly falling — warm front is coming.',cls:''},
+      {at:75, stageIdx:2, temp:51,pres:1008,wspd:10,wdir:90, sky:'Cloudy',       precip:20,pl:'Light drizzle',phase:'Front arriving',  msg:'Warm air gliding over cold air above Millbrook. Pressure falling. Light drizzle beginning.',cls:'alert'},
+      {at:110,stageIdx:3, temp:58,pres:1005,wspd:10,wdir:135,sky:'Steady rain',  precip:55,pl:'Steady rain',  phase:'Front at station',msg:'Warm front overhead. Steady, persistent rain. Gradual temperature rise.',cls:'alert'},
+      {at:145,stageIdx:4, temp:65,pres:1009,wspd:9, wdir:180,sky:'Light rain',   precip:25,pl:'Light rain',   phase:'Front passing',   msg:'Warm mT air taking over. Temperature rising. Rain easing.',cls:''},
+      {at:180,stageIdx:5, temp:70,pres:1014,wspd:7, wdir:225,sky:'Partly cloudy',precip:0, pl:'None',         phase:'After front',     msg:'Warm air mass settled in. Warmer and more humid.',cls:''},
+    ]
+  },
+  stationary:{
+    leftLabel:'Cold air (cP)',leftTemp:46,leftColor:'#0C447C',rightLabel:'Warm air (mT)',rightTemp:68,rightColor:'#712B13',
+    leftFill:'#B5D4F4',rightFill:'#F5C4B3',isWarm:false,isStat:true,
+    pts:[
+      {at:0,  stageIdx:0, temp:57,pres:1010,wspd:5,wdir:270,sky:'Cloudy',      precip:15,pl:'Light drizzle',phase:'Day 1',         msg:'Millbrook sits on the stationary front. Neither air mass can push the other away. Light drizzle.',cls:'alert'},
+      {at:45, stageIdx:1, temp:56,pres:1008,wspd:4,wdir:315,sky:'Steady rain', precip:50,pl:'Steady rain',  phase:'Day 2',         msg:'Still raining. The front has barely moved. Both air masses locked in place.',cls:'alert'},
+      {at:90, stageIdx:2, temp:57,pres:1009,wspd:5,wdir:225,sky:'Light rain',  precip:30,pl:'Light rain',   phase:'Day 3',         msg:'More grey skies and light rain. Pressure barely changing.',cls:'alert'},
+      {at:135,stageIdx:3, temp:55,pres:1007,wspd:4,wdir:270,sky:'Steady rain', precip:50,pl:'Steady rain',  phase:'Day 4',         msg:'Still raining! Stationary fronts can trap a region in wet weather for a full week.',cls:'alert'},
+      {at:180,stageIdx:4, temp:57,pres:1010,wspd:6,wdir:315,sky:'Cloudy',      precip:10,pl:'Drizzle',      phase:'Still stalled', msg:'Drizzle continues. Eventually one air mass will strengthen and break the stalemate.',cls:''},
+    ]
+  }
+};
+let cfg=SCENES.cold;
+
+function lerp(a,b,f){return a+(b-a)*f;}
+function lerpAngle(a,b,f){let d=((b-a)+360)%360;if(d>180)d-=360;return(a+d*f+360)%360;}
+
+function getData(){
+  const pts=cfg.pts;let lo=pts[0],hi=pts[pts.length-1];
+  for(let i=0;i<pts.length-1;i++){if(t>=pts[i].at&&t<pts[i+1].at){lo=pts[i];hi=pts[i+1];break;}if(t>=pts[pts.length-1].at){lo=hi=pts[pts.length-1];break;}}
+  if(lo===hi)return lo;
+  const f=(t-lo.at)/(hi.at-lo.at);
+  return{temp:Math.round(lerp(lo.temp,hi.temp,f)),pres:Math.round(lerp(lo.pres,hi.pres,f)),wspd:Math.round(lerp(lo.wspd,hi.wspd,f)),wdir:Math.round(lerpAngle(lo.wdir,hi.wdir,f)),sky:lo.sky,precip:Math.round(lerp(lo.precip,hi.precip,f)),pl:f<0.5?lo.pl:hi.pl,stageIdx:lo.stageIdx,phase:lo.phase,msg:lo.msg,cls:lo.cls};
+}
+
+// Find the t-value of a given stage index
+function tForStage(idx){
+  const pt=cfg.pts.find(p=>p.stageIdx===idx);
+  return pt?pt.at:null;
+}
+
+// Check whether we should auto-pause at this t
+function checkAutoPause(d){
+  const stageT=tForStage(d.stageIdx);
+  // Only pause at the exact keyframe t values (not mid-interpolation)
+  const nearKeyframe=cfg.pts.find(p=>Math.abs(t-p.at)<0.8);
+  if(!nearKeyframe)return false;
+  const stg=nearKeyframe.stageIdx;
+  // Pause only on stages 1–4 (approaching, arriving, at station, passing) — not before/after
+  if(stg>=1&&stg<=4&&stg!==lastPausedStage){
+    return stg;
+  }
+  return false;
+}
+
+function dirLabel(deg){const d=((deg%360)+360)%360;return['N','NE','E','SE','S','SW','W','NW'][Math.round(d/45)%8];}
+function getFrac(){const p=t/180;if(cfg.isStat)return 0.5;if(cfg.isWarm)return 0.08+p*0.74;return 0.90-p*0.72;}
+function getStatWobble(){return Math.sin(t*0.15)*5;}
+function spawnRain(i){const W=C.width/DPR;if(Math.random()<i/100*0.5)rainDrops.push({x:Math.random()*W,y:-8,vy:3.5+Math.random()*3,len:8+Math.random()*7,alpha:0.35+Math.random()*0.4});}
+
+function updateStagePips(stageIdx){
+  for(let i=0;i<6;i++){
+    const pip=document.getElementById('sp'+i);
+    pip.classList.remove('reached','current');
+    if(i<stageIdx)pip.classList.add('reached');
+    else if(i===stageIdx)pip.classList.add('current');
+  }
+}
+
+function showPauseNotice(stageName){
+  const el=document.getElementById('pauseNotice');
+  el.textContent='Paused at: '+stageName+' — record your data, then press Play or Next stage to continue.';
+  el.classList.add('show');
+}
+function hidePauseNotice(){document.getElementById('pauseNotice').classList.remove('show');}
+
+function reset(){
+  playing=false;t=0;tHist=[];pHist=[];prHist=[];rainDrops=[];lastPausedStage=-1;
+  document.getElementById('btnPlay').textContent='\u25B6 Play';
+  document.getElementById('btnPlay').classList.remove('play-on');
+  cancelAnimationFrame(raf);hidePauseNotice();
+  updateStagePips(0);
+  const d=getData();updateStats(d);draw();drawMini();drawAllGauges(d);
+}
+
+function setSpeed(s){speedMult=s;['spd1','spd2'].forEach(id=>document.getElementById(id).classList.remove('active'));document.getElementById('spd'+s).classList.add('active');}
+function setScene(s){scene=s;cfg=SCENES[s];['b1','b2','b3'].forEach(id=>document.getElementById(id).classList.remove('active'));document.getElementById({cold:'b1',warm:'b2',stationary:'b3'}[s]).classList.add('active');reset();}
+
+function togglePlay(){
+  playing=!playing;
+  const btn=document.getElementById('btnPlay');
+  btn.textContent=playing?'\u23F8 Pause':'\u25B6 Play';
+  playing?btn.classList.add('play-on'):btn.classList.remove('play-on');
+  if(playing){hidePauseNotice();loop();}
+}
+
+function skipStage(){
+  // Find the next stage's t value and jump to just before it
+  const currentStage=getData().stageIdx;
+  const nextStage=currentStage+1;
+  const nextT=tForStage(nextStage);
+  if(nextT!==null&&nextT>t){
+    t=nextT;lastPausedStage=nextStage-1; // allow pausing at next
+    const d=getData();updateStats(d);draw();drawMini();drawAllGauges(d);
+    updateStagePips(d.stageIdx);
+  }
+}
+
+function loop(){
+  if(!playing)return;
+  t+=(cfg.isStat?0.16:0.28)*speedMult;
+  if(t>180){t=180;playing=false;document.getElementById('btnPlay').textContent='\u25B6 Play';document.getElementById('btnPlay').classList.remove('play-on');hidePauseNotice();}
+  const d=getData();
+  spawnRain(d.precip);rainDrops.forEach(r=>{r.y+=r.vy;});rainDrops=rainDrops.filter(r=>r.y<(C.height/DPR)+10);
+  if(Math.round(t*5)%3===0){tHist.push(d.temp);pHist.push(d.pres);prHist.push(d.precip);if(tHist.length>110){tHist.shift();pHist.shift();prHist.shift();}}
+
+  // Auto-pause check
+  const pauseStg=checkAutoPause(d);
+  if(pauseStg!==false){
+    playing=false;lastPausedStage=pauseStg;
+    document.getElementById('btnPlay').textContent='\u25B6 Play';
+    document.getElementById('btnPlay').classList.remove('play-on');
+    showPauseNotice(STAGE_DEFS[pauseStg].label);
+  }
+
+  updateStats(d);draw();drawMini();drawAllGauges(d);updateStagePips(d.stageIdx);
+  if(playing)raf=requestAnimationFrame(loop);
+}
+
+function updateStats(d){
+  document.getElementById('pphase').textContent=d.phase;
+  const ptag=document.getElementById('pphase');
+  ptag.className='phase-tag'+(d.cls==='storm'?' storm':'');
+  document.getElementById('vTemp').innerHTML=d.temp+'<span class="gauge-unit">°F</span>';
+  document.getElementById('vPres').innerHTML=d.pres+'<span class="gauge-unit"> mb</span>';
+  document.getElementById('vWind').innerHTML=d.wspd+'<span class="gauge-unit"> mph</span>';
+  document.getElementById('vDir').textContent=dirLabel(d.wdir);
+  document.getElementById('vSky').textContent=d.sky;
+  const pct=d.precip;
+  document.getElementById('precipFill').style.width=pct+'%';
+  document.getElementById('precipFill').style.background=pct>=60?'#185FA5':pct>=30?'#378ADD':'#85B7EB';
+  document.getElementById('precipLabel').textContent=d.pl;
+  const inner=document.getElementById('precipInner');
+  inner.textContent=pct>0?pct+'% — '+d.pl:'No precipitation';
+  inner.style.color=pct>40?'#fff':pct>0?'#0C447C':'var(--color-text-secondary)';
+  const eb=document.getElementById('eb');eb.textContent=d.msg;eb.className='eb '+(d.cls||'');
+}
+
+// ── GAUGE DRAWING ─────────────────────────────────────────────────────────────
+function drawArcGauge(gc,val,min,max,color){
+  const cx=40,cy=44,r=28,startA=Math.PI*0.75,endA=Math.PI*2.25;
+  gc.clearRect(0,0,80,80);
+  const frac=Math.max(0,Math.min(1,(val-min)/(max-min)));
+  const needleA=startA+frac*(endA-startA);
+  gc.beginPath();gc.arc(cx,cy,r,startA,endA);gc.strokeStyle='var(--color-border-tertiary,#e0e0e0)';gc.lineWidth=6;gc.lineCap='round';gc.stroke();
+  gc.beginPath();gc.arc(cx,cy,r,startA,needleA);gc.strokeStyle=color;gc.lineWidth=6;gc.lineCap='round';gc.stroke();
+  for(let i=0;i<=8;i++){const a=startA+(i/8)*(endA-startA);gc.beginPath();gc.moveTo(cx+Math.cos(a)*(r-10),cy+Math.sin(a)*(r-10));gc.lineTo(cx+Math.cos(a)*(r-4),cy+Math.sin(a)*(r-4));gc.strokeStyle='var(--color-border-secondary,#ccc)';gc.lineWidth=1;gc.stroke();}
+  gc.save();gc.translate(cx,cy);gc.rotate(needleA);gc.beginPath();gc.moveTo(-3,0);gc.lineTo(r-12,0);gc.strokeStyle=color;gc.lineWidth=2;gc.lineCap='round';gc.stroke();gc.restore();
+  gc.beginPath();gc.arc(cx,cy,4,0,Math.PI*2);gc.fillStyle=color;gc.fill();
+  gc.beginPath();gc.arc(cx,cy,2,0,Math.PI*2);gc.fillStyle='var(--color-background-primary,#fff)';gc.fill();
+  gc.font='9px var(--font-sans,system-ui,Arial,sans-serif)';gc.fillStyle='var(--color-text-tertiary,#aaa)';
+  gc.textAlign='left';gc.textBaseline='top';gc.fillText(min,cx+Math.cos(startA)*r-10,cy+Math.sin(startA)*r-4);
+  gc.textAlign='right';gc.fillText(max,cx+Math.cos(endA)*r+10,cy+Math.sin(endA)*r-4);
+}
+function drawThermometer(gc,val){
+  const bx=37,by=8,bw=6,bh=44,br=3,bulbX=40,bulbY=bh+by+6,bulbR=7;
+  gc.clearRect(0,0,80,80);
+  const frac=Math.max(0,Math.min(1,(val-30)/(85-30)));
+  const color=val>=70?'#E24B4A':val>=50?'#EF9F27':'#378ADD';
+  gc.beginPath();gc.roundRect(bx,by,bw,bh,br);gc.strokeStyle='var(--color-border-secondary,#ccc)';gc.lineWidth=1;gc.stroke();gc.fillStyle='var(--color-background-primary,#f8f8f8)';gc.fill();
+  const fillH=bh*frac;gc.beginPath();gc.roundRect(bx+1,by+bh-fillH,bw-2,fillH,br-1);gc.fillStyle=color;gc.fill();
+  gc.beginPath();gc.arc(bulbX,bulbY,bulbR,0,Math.PI*2);gc.fillStyle=color;gc.fill();gc.strokeStyle='var(--color-border-secondary,#ccc)';gc.lineWidth=1;gc.stroke();
+  for(let i=0;i<=4;i++){const ty=by+bh*(1-i/4);gc.beginPath();gc.moveTo(bx-3,ty);gc.lineTo(bx,ty);gc.strokeStyle='var(--color-border-secondary,#ccc)';gc.lineWidth=1;gc.stroke();}
+  gc.font='8px var(--font-sans,system-ui,Arial,sans-serif)';gc.fillStyle='var(--color-text-tertiary,#aaa)';gc.textAlign='right';gc.textBaseline='middle';gc.fillText('85°',bx-4,by);gc.fillText('30°',bx-4,by+bh);
+}
+function drawWindVane(gc,deg){
+  const cx=40,cy=40,r=26;gc.clearRect(0,0,80,80);
+  gc.beginPath();gc.arc(cx,cy,r,0,Math.PI*2);gc.strokeStyle='var(--color-border-tertiary,#ddd)';gc.lineWidth=1;gc.stroke();
+  gc.font='9px var(--font-sans,system-ui,Arial,sans-serif)';gc.textAlign='center';gc.textBaseline='middle';gc.fillStyle='var(--color-text-secondary,#888)';
+  gc.fillText('N',cx,cy-r+8);gc.fillText('S',cx,cy+r-8);gc.fillText('E',cx+r-8,cy);gc.fillText('W',cx-r+8,cy);
+  for(let i=0;i<8;i++){const a=(i*Math.PI/4)-Math.PI/2;gc.beginPath();gc.moveTo(cx+Math.cos(a)*(r-5),cy+Math.sin(a)*(r-5));gc.lineTo(cx+Math.cos(a)*(r-1),cy+Math.sin(a)*(r-1));gc.strokeStyle='var(--color-border-secondary,#ccc)';gc.lineWidth=1;gc.stroke();}
+  const rad=(deg-90)*Math.PI/180,nx=cx+Math.cos(rad)*(r-8),ny=cy+Math.sin(rad)*(r-8),tx=cx-Math.cos(rad)*12,ty=cy-Math.sin(rad)*12;
+  gc.beginPath();gc.moveTo(tx,ty);gc.lineTo(nx,ny);gc.strokeStyle='#378ADD';gc.lineWidth=2.5;gc.lineCap='round';gc.stroke();
+  const hlen=8,hw=4,hx=nx-Math.cos(rad)*hlen,hy=ny-Math.sin(rad)*hlen,px=-Math.sin(rad)*hw,py=Math.cos(rad)*hw;
+  gc.beginPath();gc.moveTo(nx,ny);gc.lineTo(hx+px,hy+py);gc.lineTo(hx-px,hy-py);gc.closePath();gc.fillStyle='#378ADD';gc.fill();
+  gc.beginPath();gc.arc(cx,cy,3,0,Math.PI*2);gc.fillStyle='#378ADD';gc.fill();
+}
+function drawSkyIcon(gc,sky){
+  const W=52,H=52,cx=26,cy=26;gc.clearRect(0,0,W,H);
+  const s=sky.toLowerCase();
+  const isStorm=s.includes('heavy')||s.includes('thunder');
+  const isRain=s.includes('rain')||s.includes('shower')||s.includes('drizzle');
+  const isHighCloud=s.includes('high');const isClearing=s.includes('clearing')||s.includes('partly');
+  if(s.includes('clear')&&!isClearing){
+    gc.strokeStyle='#BA7517';gc.fillStyle='#EF9F27';gc.lineWidth=1.8;gc.globalAlpha=0.9;gc.beginPath();gc.arc(cx,cy,10,0,Math.PI*2);gc.fill();
+    for(let a=0;a<Math.PI*2;a+=Math.PI/4){gc.beginPath();gc.moveTo(cx+Math.cos(a)*13,cy+Math.sin(a)*13);gc.lineTo(cx+Math.cos(a)*18,cy+Math.sin(a)*18);gc.stroke();}gc.globalAlpha=1;
+  }else if(isHighCloud){
+    gc.fillStyle='#EF9F27';gc.globalAlpha=0.8;gc.beginPath();gc.arc(16,16,7,0,Math.PI*2);gc.fill();gc.strokeStyle='#BA7517';gc.lineWidth=1.4;for(let a=0;a<Math.PI*2;a+=Math.PI/3){gc.beginPath();gc.moveTo(16+Math.cos(a)*9,16+Math.sin(a)*9);gc.lineTo(16+Math.cos(a)*13,16+Math.sin(a)*13);gc.stroke();}
+    gc.fillStyle='var(--color-text-tertiary,#bbb)';gc.globalAlpha=0.7;gc.beginPath();gc.arc(28,28,8,0,Math.PI*2);gc.fill();gc.beginPath();gc.arc(22,30,6,0,Math.PI*2);gc.fill();gc.beginPath();gc.arc(35,30,6,0,Math.PI*2);gc.fill();gc.globalAlpha=1;
+  }else if(isClearing){
+    gc.fillStyle='#EF9F27';gc.globalAlpha=0.75;gc.beginPath();gc.arc(18,18,9,0,Math.PI*2);gc.fill();gc.strokeStyle='#BA7517';gc.lineWidth=1.4;gc.globalAlpha=0.6;for(let a=0;a<Math.PI*2;a+=Math.PI/4){gc.beginPath();gc.moveTo(18+Math.cos(a)*11,18+Math.sin(a)*11);gc.lineTo(18+Math.cos(a)*15,18+Math.sin(a)*15);gc.stroke();}
+    gc.fillStyle='#b0bcc6';gc.globalAlpha=0.82;gc.beginPath();gc.arc(30,30,9,0,Math.PI*2);gc.fill();gc.beginPath();gc.arc(23,33,7,0,Math.PI*2);gc.fill();gc.beginPath();gc.arc(37,33,7,0,Math.PI*2);gc.fill();gc.globalAlpha=1;
+  }else if(isStorm){
+    gc.fillStyle='#3A3A4A';gc.globalAlpha=0.9;gc.beginPath();gc.arc(cx,cy-4,11,0,Math.PI*2);gc.fill();gc.beginPath();gc.arc(cx-8,cy,9,0,Math.PI*2);gc.fill();gc.beginPath();gc.arc(cx+8,cy,8,0,Math.PI*2);gc.fill();gc.beginPath();gc.arc(cx,cy+2,10,0,Math.PI*2);gc.fill();
+    gc.fillStyle='#F7C1C1';gc.globalAlpha=0.95;gc.beginPath();gc.moveTo(cx-2,cy+12);gc.lineTo(cx-7,cy+22);gc.lineTo(cx-1,cy+20);gc.lineTo(cx-5,cy+32);gc.lineTo(cx+5,cy+19);gc.lineTo(cx-1,cy+21);gc.lineTo(cx+2,cy+12);gc.closePath();gc.fill();gc.globalAlpha=1;
+  }else if(isRain){
+    const intensity=s.includes('steady')?0.88:0.75;gc.fillStyle='#7a8fa0';gc.globalAlpha=intensity;gc.beginPath();gc.arc(cx,cy-4,10,0,Math.PI*2);gc.fill();gc.beginPath();gc.arc(cx-8,cy,8,0,Math.PI*2);gc.fill();gc.beginPath();gc.arc(cx+8,cy,7,0,Math.PI*2);gc.fill();gc.beginPath();gc.arc(cx,cy+2,9,0,Math.PI*2);gc.fill();
+    gc.strokeStyle='#378ADD';gc.lineWidth=1.5;gc.lineCap='round';gc.globalAlpha=0.75;const drops=s.includes('steady')?5:3;for(let i=0;i<drops;i++){const dx=cx-8+i*4,dy=cy+14;gc.beginPath();gc.moveTo(dx,dy);gc.lineTo(dx-1,dy+7);gc.stroke();}gc.globalAlpha=1;
+  }else{
+    gc.fillStyle='#9aabb8';gc.globalAlpha=0.82;gc.beginPath();gc.arc(cx,cy-3,11,0,Math.PI*2);gc.fill();gc.beginPath();gc.arc(cx-9,cy+2,8,0,Math.PI*2);gc.fill();gc.beginPath();gc.arc(cx+9,cy+2,8,0,Math.PI*2);gc.fill();gc.beginPath();gc.arc(cx,cy+4,10,0,Math.PI*2);gc.fill();gc.globalAlpha=1;
+  }
+}
+function drawAllGauges(d){if(!d)d=getData();drawThermometer(gaugeCtx.temp,d.temp);drawArcGauge(gaugeCtx.pres,d.pres,980,1025,'#1D9E75');drawArcGauge(gaugeCtx.wind,d.wspd,0,40,'#BA7517');drawWindVane(gaugeCtx.dir,d.wdir);drawSkyIcon(skyCtx,d.sky);}
+
+// ── SCENE DRAWING ─────────────────────────────────────────────────────────────
+function drawStageBanner(W,H,gY,label,cls){
+  ctx.save();
+  const bg=cls==='storm'?'rgba(226,75,74,0.82)':'rgba(55,138,221,0.82)';
+  const bh=28,by=(gY-bh)/2;
+  ctx.fillStyle=bg;ctx.beginPath();ctx.roundRect(W/2-110,by,220,bh,6);ctx.fill();
+  ctx.fillStyle='#fff';ctx.font='600 13px system-ui,Arial,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.fillText(label,W/2,by+bh/2);ctx.restore();
+}
+
+function draw(){
+  const W=C.width/DPR,H=C.height/DPR,gY=H-36;
+  ctx.clearRect(0,0,W,H);ctx.fillStyle='#c8dff5';ctx.fillRect(0,0,W,gY);ctx.fillStyle='#8ab56a';ctx.fillRect(0,gY,W,H-gY);
+  const frac=getFrac(),fx=frac*W+(cfg.isStat?getStatWobble():0),wH=H*0.6,d=getData();
+  if(cfg.isStat){
+    ctx.globalAlpha=0.68;ctx.fillStyle=cfg.leftFill;ctx.fillRect(0,0,fx,gY);ctx.fillStyle=cfg.rightFill;ctx.fillRect(fx,0,W-fx,gY);ctx.globalAlpha=1;
+    ctx.strokeStyle='#888';ctx.lineWidth=2.2;ctx.setLineDash([7,4]);ctx.beginPath();ctx.moveTo(fx,0);ctx.lineTo(fx,gY);ctx.stroke();ctx.setLineDash([]);
+    drawFL('stationary front',fx,gY-14,'#666');
+    drawArrow(fx-52,gY-80,1,'#185FA5');drawArrow(fx+52,gY-80,-1,'#B85A18');
+  }else{
+    ctx.globalAlpha=0.68;
+    ctx.fillStyle=cfg.leftFill;ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(fx,0);ctx.lineTo(fx+wH,gY);ctx.lineTo(0,gY);ctx.closePath();ctx.fill();
+    ctx.fillStyle=cfg.rightFill;ctx.beginPath();ctx.moveTo(fx,0);ctx.lineTo(W,0);ctx.lineTo(W,gY);ctx.lineTo(fx+wH,gY);ctx.closePath();ctx.fill();ctx.globalAlpha=1;
+    const sc=d.sky.toLowerCase().includes('heavy');
+    ctx.strokeStyle=sc?'#E24B4A':'#185FA5';ctx.lineWidth=2.2;ctx.setLineDash([7,4]);ctx.beginPath();ctx.moveTo(fx,0);ctx.lineTo(fx+wH,gY);ctx.stroke();ctx.setLineDash([]);
+    drawFL(cfg.isWarm?'warm front':'cold front',Math.max(30,Math.min(W-80,fx+4)),gY-14,'#555');
+    drawArrow(cfg.isWarm?Math.max(22,fx-44):Math.min(W-22,fx+wH+44),gY-80,cfg.isWarm?1:-1,cfg.isWarm?'#0F6E56':'#185FA5');
+  }
+  const isRainy=d.precip>0,isStormy=d.sky.toLowerCase().includes('heavy');
+  if(isRainy){
+    drawCloud(SFRAC*W,22,isStormy?54:40,isStormy,d.precip);
+    ctx.save();ctx.strokeStyle='#85B7EB';ctx.lineWidth=1;rainDrops.forEach(r=>{ctx.globalAlpha=r.alpha*(d.precip/100)*1.5;ctx.beginPath();ctx.moveTo(r.x,r.y);ctx.lineTo(r.x-2,r.y+r.len);ctx.stroke();});ctx.globalAlpha=1;ctx.restore();
+  }
+  if(!isRainy&&t<12)drawSun(cfg.isWarm?W*0.14:W*0.84,26);
+
+  // Air mass labels — fixed
+  ctx.save();ctx.textBaseline='top';
+  ctx.font='500 12px system-ui,Arial,sans-serif';ctx.fillStyle=cfg.leftColor;ctx.globalAlpha=0.85;ctx.textAlign='left';ctx.fillText(cfg.leftLabel,7,7);
+  ctx.font='400 11px system-ui,Arial,sans-serif';ctx.fillText(cfg.leftTemp+'°F',7,22);
+  ctx.font='500 12px system-ui,Arial,sans-serif';ctx.fillStyle=cfg.rightColor;ctx.textAlign='right';ctx.fillText(cfg.rightLabel,W-7,7);
+  ctx.font='400 11px system-ui,Arial,sans-serif';ctx.fillText(cfg.rightTemp+'°F',W-7,22);
+  ctx.globalAlpha=1;ctx.restore();
+
+  // Stage banner overlay when paused
+  if(!playing&&lastPausedStage>=1&&lastPausedStage<=4){
+    const stageLabel=STAGE_DEFS[lastPausedStage].label;
+    drawStageBanner(W,H,gY,stageLabel,d.cls);
+  }
+
+  drawStation(SFRAC*W,gY);
+}
+
+function drawFL(text,x,y,color){ctx.save();ctx.font='500 11px system-ui,Arial,sans-serif';ctx.fillStyle=color||'#666';ctx.textAlign='center';ctx.textBaseline='top';ctx.fillText(text,x,y);ctx.restore();}
+function drawArrow(x,y,dir,color){ctx.save();ctx.strokeStyle=color;ctx.fillStyle=color;ctx.lineWidth=2;ctx.globalAlpha=0.68;const len=30;ctx.beginPath();ctx.moveTo(x-dir*len/2,y);ctx.lineTo(x+dir*len/2,y);ctx.stroke();ctx.beginPath();ctx.moveTo(x+dir*len/2,y);ctx.lineTo(x+dir*len/2-dir*8,y-5);ctx.lineTo(x+dir*len/2-dir*8,y+5);ctx.closePath();ctx.fill();ctx.globalAlpha=1;ctx.restore();}
+function drawStation(sx,gY){ctx.save();ctx.strokeStyle='#E24B4A';ctx.fillStyle='#E24B4A';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(sx,gY);ctx.lineTo(sx,gY-26);ctx.stroke();ctx.beginPath();ctx.arc(sx,gY-30,4,0,Math.PI*2);ctx.fill();ctx.font='500 11px system-ui,Arial,sans-serif';ctx.fillStyle='#E24B4A';ctx.textAlign='center';ctx.textBaseline='bottom';ctx.fillText('Millbrook',sx,gY-36);ctx.textAlign='start';ctx.restore();}
+function drawCloud(cx,cy,r,stormy,intensity){ctx.save();ctx.fillStyle=stormy?'#2E2E3E':'#b0bcc6';ctx.globalAlpha=intensity>60?0.92:0.78;[[0,10,r*.62],[-r*.52,18,r*.5],[r*.5,18,r*.46],[0,22,r*.56]].forEach(([dx,dy,rad])=>{ctx.beginPath();ctx.arc(cx+dx,cy+dy,rad,0,Math.PI*2);ctx.fill();});if(stormy){ctx.fillStyle='#F7C1C1';ctx.globalAlpha=0.88;ctx.beginPath();ctx.moveTo(cx-3,cy+34);ctx.lineTo(cx-9,cy+50);ctx.lineTo(cx-1,cy+47);ctx.lineTo(cx-8,cy+64);ctx.lineTo(cx+6,cy+45);ctx.lineTo(cx-1,cy+47);ctx.lineTo(cx+3,cy+34);ctx.closePath();ctx.fill();}ctx.globalAlpha=1;ctx.restore();}
+function drawSun(x,y){ctx.save();ctx.strokeStyle='#BA7517';ctx.fillStyle='#EF9F27';ctx.globalAlpha=0.65;ctx.lineWidth=1.8;ctx.beginPath();ctx.arc(x,y,12,0,Math.PI*2);ctx.fill();for(let a=0;a<Math.PI*2;a+=Math.PI/4){ctx.beginPath();ctx.moveTo(x+Math.cos(a)*16,y+Math.sin(a)*16);ctx.lineTo(x+Math.cos(a)*22,y+Math.sin(a)*22);ctx.stroke();}ctx.globalAlpha=1;ctx.restore();}
+function drawMini(){
+  const W=MC.width/DPR,H=MC.height/DPR;mctx.clearRect(0,0,W,H);
+  if(tHist.length<2){mctx.font='11px system-ui,Arial,sans-serif';mctx.fillStyle='var(--color-text-tertiary,#aaa)';mctx.textBaseline='middle';mctx.fillText('Chart builds as simulation runs...',10,H/2);return;}
+  const pts=cfg.pts,tMin=Math.min(...pts.map(p=>p.temp))-4,tMax=Math.max(...pts.map(p=>p.temp))+4,pMin=Math.min(...pts.map(p=>p.pres))-5,pMax=Math.max(...pts.map(p=>p.pres))+5;
+  const pad={l:30,r:30,t:4,b:4},gW=W-pad.l-pad.r,gH=H-pad.t-pad.b;
+  const tY=v=>pad.t+gH-((v-tMin)/(tMax-tMin))*gH,pY=v=>pad.t+gH-((v-pMin)/(pMax-pMin))*gH,xOf=i=>pad.l+(i/(tHist.length-1))*gW;
+  mctx.fillStyle='rgba(133,183,235,0.2)';prHist.forEach((v,i)=>{if(v<=0)return;const bw=gW/(tHist.length-1||1),bh=(v/100)*gH;mctx.fillRect(xOf(i)-bw/2,pad.t+gH-bh,bw,bh);});
+  mctx.strokeStyle='var(--color-border-tertiary,#ddd)';mctx.lineWidth=0.5;mctx.beginPath();mctx.moveTo(pad.l,pad.t);mctx.lineTo(pad.l,pad.t+gH);mctx.lineTo(pad.l+gW,pad.t+gH);mctx.stroke();
+  mctx.strokeStyle='#D85A30';mctx.lineWidth=2;mctx.beginPath();tHist.forEach((v,i)=>i===0?mctx.moveTo(xOf(i),tY(v)):mctx.lineTo(xOf(i),tY(v)));mctx.stroke();
+  mctx.strokeStyle='#378ADD';mctx.lineWidth=1.4;mctx.setLineDash([3,3]);mctx.beginPath();pHist.forEach((v,i)=>i===0?mctx.moveTo(xOf(i),pY(v)):mctx.lineTo(xOf(i),pY(v)));mctx.stroke();mctx.setLineDash([]);
+  mctx.font='10px system-ui,Arial,sans-serif';mctx.textBaseline='middle';
+  const lv=tHist[tHist.length-1];mctx.fillStyle='#D85A30';mctx.textAlign='right';mctx.fillText(lv+'°',pad.l-2,tY(lv));
+  const lpv=pHist[pHist.length-1];mctx.fillStyle='#378ADD';mctx.textAlign='left';mctx.fillText(lpv,pad.l+gW+2,pY(lpv));
+}
+
+window.addEventListener('resize',resize);
+resize();const initD=getData();updateStats(initD);drawAllGauges(initD);updateStagePips(0);
+</script>
